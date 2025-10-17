@@ -1,0 +1,512 @@
+CSE508: Network Security, Spring 2024
+
+Homework 1: Passive Network Monitoring
+-------------------------------------------------------------------------------
+
+Submission deadline: 2/16/2024 11:59pm EDT
+Submission site: https://mycourses.stonybrook.edu/d2l/home/1135717
+
+In this assignment you will get familiar with passive network traffic
+monitoring and analysis. Tcpdump is probably the most popular and widely used
+passive network monitoring tool. It is built on top of the Libpcap packet
+capture library and can capture and display packet headers and payloads either
+from a network interface or a network trace file. Your task is to analyze a
+network trace file and answer some questions.
+
+
+0. Preparation
+
+Download the hw1.pcap network trace from the "Resources" page of Piazza.
+
+Use the following command to read the trace file: 
+tcpdump -n -r hw1.pcap | head
+
+The -n option skips the DNS resolution of IP addresses (faster output).
+
+The output is redirected to 'head' to avoid flooding the console - this is a
+good strategy while assembling your commands. Alternatively, you can use
+more(1) to scroll through the output, or you can redirect all output to a text
+file for further analysis.
+
+
+1. Network traffic analysis with tcpdump
+
+You can find the answers to all of the following questions using only
+tcpdump's man page and shell one-liners. Most of the time you will have to use
+an appropriate tcpdump filter to select a subset of packets. You may find the
+following utilities useful to process further tcpdump's output: wc, grep, sed,
+awk, cut, head, tail, more, sort, uniq. You are free to use any other tools
+you might want (although the above are more than enough).
+
+ 1.1 How many packets does the trace contain?
+
+Ans >> 	Number of packets : 32616
+	Command used : tcpdump -n -r hw1.pcap | wc -l
+	Approach : Read from the file, count the number of lines (packets)
+ 
+ 1.2 How many ARP packets and how many UDP packets?
+
+Ans >> 	ARP count : 11304
+	Command used : tcpdump -n -r hw1.pcap 'arp' | wc -l
+
+	UDP count : 18334
+	Command used : tcpdump -n -r hw1.pcap 'udp' | wc -l
+
+	Approach : specifying arp/udp tells tcpdump to filter only those, and then wc -l counts the number of lines
+
+ 1.3 How many DHCP packets?
+
+Ans >>	DHCP count : 256
+	Command : tcpdump -n -r hw1.pcap 'udp port 67' or 'udp port 68' | wc -l
+	Apprach : In DHCP, server listens on UDP port number 67, and the client listens on UDP port number 68.
+ 
+ 1.4 How many packets were exchanged between 91.189.90.41 and 192.168.0.200?
+Ans >> Count : 14
+	Command : tcpdump -n "(ip src 192.168.0.200 and ip dst 91.189.90.41) or (ip src 91.189.9
+0.41 and ip dst host 192.168.0.200)" -r hw1.pcap | wc -l
+	Approach : Give sorce and destination ip to filter. Make sure to also flip the source and destination to capture 2-way traffic.
+ 
+ 1.5 Print the unique source IP addresses found in the trace in numerical
+     order.
+Ans >>	Output : 
+
+0.0.0.0
+1.234.31.20
+46.51.197.88
+46.51.197.89
+62.252.170.81
+62.252.170.91
+87.98.246.8
+87.230.23.162
+91.189.88.33
+91.189.89.88
+91.189.90.40
+91.189.90.41
+91.189.91.14
+91.189.91.15
+91.189.92.190
+92.240.68.152
+122.154.101.54
+130.75.16.5
+159.148.96.184
+169.254.56.55
+192.168.0.1
+192.168.0.2
+192.168.0.3
+192.168.0.5
+192.168.0.6
+192.168.0.7
+192.168.0.10
+192.168.0.11
+192.168.0.12
+192.168.0.200
+194.168.4.100
+216.137.63.121
+216.137.63.137
+
+	Command : tcpdump -n -r hw1.pcap ip | awk '{print $3}' | cut -d. -f1-4 | sort -n -t . -k 1,1 -k 2,2 -k 3,3 -k 4,4 | uniq
+
+	Approach : We first filter all ip traffic, extract the 3rd column (which contain source ip addresses), then the cut command extracts the first 4 fields of IP address because the 5th one (optional) is subnets which is not needed. Next, we sort by numerical order, 1st by the class A, then class B and so on. Lastly, we make them unique.
+
+
+ 1.6 Print the unique 'private network' (according to RFC1918) source IP
+     addresses found in the trace in numerical order.
+
+Ans >> Command : tcpdump -n -r hw1.pcap ip | awk '{
+    split($3, f, ".")
+    if ((f[1] == 10) ||
+        (f[1] == 172 && f[2] >= 16 && f[2] <= 31) ||
+        (f[1] == 192 && f[2] == 168)) {
+        print f[1]"."f[2]"."f[3]"."f[4]
+    }
+}' | sort -n -t . -k 1,1 -k 2,2 -k 3,3 -k 4,4 | uniq
+
+	Output : 
+192.168.0.1
+192.168.0.2
+192.168.0.3
+192.168.0.5
+192.168.0.6
+192.168.0.7
+192.168.0.10
+192.168.0.11
+192.168.0.12
+192.168.0.200
+
+	Approach : Read ip packets from file, split the source ip address field into four parts called octets and filter according to condition of private networks. Sort in numerical order and then make them unique.
+ 
+ 1.7 Print the unique destination IP addresses found in the trace in numerical
+     order.
+
+Ans >> 	Command :  tcpdump -n -r hw1.pcap ip | awk '{split($5, f, "."); print f[1]"."f[2]"."f[3]"."f[4]}' | sort -n -t . -k 1,1 -k 2,2 -k 3,3 -k 4,4 | sed 's/:$//' | uniq
+
+	Output : 
+1.234.31.20
+46.51.197.88
+46.51.197.89
+62.252.170.81
+62.252.170.91
+87.98.246.8
+87.230.23.162
+91.189.88.33
+91.189.89.88
+91.189.90.40
+91.189.90.41
+91.189.91.14
+91.189.91.15
+91.189.92.190
+92.240.68.152
+122.154.101.54
+130.75.16.5
+159.148.96.184
+169.254.255.255
+192.168.0.12
+192.168.0.200
+192.168.0.255
+194.168.4.100
+216.137.63.121
+216.137.63.137
+224.0.0.22
+224.0.0.251
+224.0.0.252
+239.255.255.250
+255.255.255.255
+
+	Approach : Split from destination ip addresses (column 5) and then print the first 4 parts, then sort it numerically and then make it unique
+ 
+ 1.8 What are the top-5 TCP and top-5 UDP destination ports?
+
+Ans >> Command for TCP: tcpdump -n -r hw1.pcap tcp | awk '{print $5}' | awk -F'[.:]' '{print $(NF-1)}' | sort | uniq -c | sort -nr | head -5 | awk '{print "Count: "$1 "       Port:" $2}'
+
+	Output for TCP: 
+Count: 727           Port:80
+Count: 697           Port:54634
+Count: 346           Port:49836
+Count: 61           Port:47110
+Count: 36           Port:40341
+
+Command for UDP: tcpdump -n -r hw1.pcap udp | awk '{print $5}' | awk -F'[.:]' '{print $(NF-1)}' | sort | uniq -c | sort -nr | head -5 | awk '{print "Count: "$1 "           Port:" $2}'
+
+Output for UDP: 
+
+Count: 13178           Port:1900
+Count: 1925           Port:137
+Count: 1516           Port:5355
+Count: 840           Port:5353
+Count: 399           Port:138
+
+	Approach : awk command extracts the port number field from destination ip address of tcp/udp packets. Sort command sorts all the port numbers such that same port numbers are adjacent. Unique category command groups by port number. Then we take that and sort in reverse order (descending) by count of port number. We then take the top 5 and print it.
+
+ 
+ 1.9 How many TCP packets have the SYN flag set?
+
+Ans >>	Command : tcpdump -n -r hw1.pcap 'tcp[13] & 2!=0' | wc -l
+
+	Output : 75
+
+	Approach : tcp[13] is the 13th byte where flags are stored. 2!= 0 checks if the 2nd flag (SYN) is not zero (meaning set) and counts the number.
+
+
+1.10 How many TCP connection attempts were made?
+
+Ans >> 	Command : tcpdump-n -r hw1.pcap 'tcp[13] == 2' | wc -l
+
+	Output : 37
+	Approach : Packets in which only the SYN flag is set, means it is trying to initiate connection, so we filter those.
+ 
+1.11 Towards which ports were TCP connection attempts made? How many attempts
+     per port?
+
+Ans >>	 Command : tcpdump -n -t -r hw1.pcap 'tcp[13] == 2' | awk -F'[.:]' '{print $(NF-1)}' | sort -n | uniq -c | awk '{print "Attempts: "$1 "           Port:" $2}'
+
+	Output : 
+Attempts: 33           Port:80
+Attempts: 1           Port:443
+Attempts: 1           Port:465
+Attempts: 2           Port:9100
+
+	Approach : Filter packets that initiate connection, isolate the port number from destination field and sort them, thuse same port numbers become adjacent. Then unique by category, and finally sort reverse by the count of highest category onwards.
+ 
+1.12 How many HTTP GET requests were made? Print the URLs of all HTTP requests
+     for JPG files.
+
+Ans >> 	Command to find no. of HTTP GET requests: tcpdump -n -r hw1.pcap '(tcp port 80)' | grep GET | wc -l
+	Output : 94
+
+	Command to print URLs: tcpdump -A -n -t -r hw1.pcap 'dst port 80' | grep "GET" | grep -Ei "jpg" | awk '{print $2}'
+
+	Output :
+92.240.68.152.9485
+http://pic.leech.it/i/f166c/479246b0asttas.jpg
+192.168.0.200.40341
+/i/f166c/479246b0asttas.jpg
+92.240.68.152.17260
+http://ecx.images-amazon.com/images/I/41oZ1XsiOAL._SL500_AA300_.jpg
+92.240.68.152.22272
+http://www.nature.com/news/2009/090527/images/459492a-i1.0.jpg
+192.168.0.200.42990
+/news/2009/090527/images/459492a-i1.0.jpg
+
+	Approach : TCP Destination port 80 is for http requests. From those, we filter by "GET" requests, then we further filter by "JPG" or "jpg" images, and then finally print the 2nd field which contains the url of resource requested.
+
+1.13 When (date and time) was the first and last packet of the trace sent?
+
+Ans >> 	Command : tcpdump -n -tttt -r hw1.pcap | awk 'NR==1 {print $1" "$2; exit}'
+
+	Output : 2013-01-12 11:37:42.871346
+
+	Command : tcpdump -n -tttt -r hw1.pcap | awk '{print $1" "$2}' | tail -n 1
+
+	Output : 2013-01-14 13:27:03.691498
+
+1.14 What is the brand of the device that sent most of the packets? What is its
+     IP address?
+
+Ans >>	Command for MAC: tcpdump -enr hw1.pcap | awk '{print $2}' | sort | uniq -c | sort -nr | head -n 1 | awk '{print "Top MAC address: "$2"   with count: " $1}'
+
+	Output : Top MAC address: c4:3d:c7:17:6f:9b   with count: 19743
+
+	Command for IP: tcpdump -e -t -n -r hw1.pcap | awk '/c4:3d:c7:17:6f:9b/ && !/ARP/ {split($9, ip, "."); print ip[1]"."ip[2]"."ip[3]"."ip[4]; exit}'
+
+	Output : 192.168.0.1
+
+	Brand of the device : Netgear
+	How to find? https://mac-address.alldatafeeds.com/mac-address-lookup
+	Enter mac address on the site to look up details of the device
+
+	Approach: -e in tcp dump shows link layer outputs, so we can see MAC address. Then, we filter 2nd field (source MAC addresses). Then, we sort the addresses, get the most frequent one using head. Lastly, print it.
+
+1.15 Report the distribution of Ethernet packet sizes (how many packets of size
+     X exist in the trace, for all values of X in the trace), numerically
+     sorted by packet size.
+
+Ans >> 	Command if sort by packet size X: tcpdump -ner hw1.pcap | cut -d " " -f9 | cut -d ":" -f1 | sort -n | uniq -c | sort -n -k2 | awk '{print "Count: "$1 "        Size: " $2}'
+
+
+	Output: 
+Count: 24        Size: 42
+Count: 1        Size: 54
+Count: 12190        Size: 60
+Count: 13        Size: 62
+Count: 232        Size: 63
+Count: 887        Size: 64
+Count: 4        Size: 65
+Count: 1046        Size: 66
+Count: 8        Size: 68
+Count: 6        Size: 69
+Count: 3        Size: 70
+Count: 1        Size: 72
+Count: 87        Size: 74
+Count: 8        Size: 75
+Count: 6        Size: 76
+Count: 2        Size: 77
+Count: 4        Size: 79
+Count: 54        Size: 81
+Count: 4        Size: 82
+Count: 43        Size: 84
+Count: 4        Size: 85
+Count: 14        Size: 87
+Count: 5        Size: 88
+Count: 4        Size: 89
+Count: 13        Size: 90
+Count: 341        Size: 91
+Count: 1740        Size: 92
+Count: 2        Size: 93
+Count: 2        Size: 94
+Count: 2        Size: 95
+Count: 2        Size: 105
+Count: 4        Size: 106
+Count: 10        Size: 107
+Count: 180        Size: 110
+Count: 2        Size: 111
+Count: 28        Size: 119
+Count: 121        Size: 120
+Count: 4        Size: 124
+Count: 7        Size: 125
+Count: 15        Size: 127
+Count: 2        Size: 129
+Count: 11        Size: 142
+Count: 1        Size: 144
+Count: 7        Size: 149
+Count: 10        Size: 154
+Count: 1        Size: 156
+Count: 60        Size: 165
+Count: 62        Size: 167
+Count: 12        Size: 168
+Count: 4        Size: 170
+Count: 1        Size: 171
+Count: 146        Size: 175
+Count: 4        Size: 177
+Count: 1        Size: 178
+Count: 2        Size: 184
+Count: 1        Size: 195
+Count: 17        Size: 202
+Count: 1        Size: 207
+Count: 2        Size: 208
+Count: 39        Size: 219
+Count: 2        Size: 220
+Count: 1        Size: 223
+Count: 2        Size: 229
+Count: 36        Size: 231
+Count: 3        Size: 233
+Count: 2        Size: 236
+Count: 279        Size: 243
+Count: 4        Size: 244
+Count: 16        Size: 245
+Count: 22        Size: 246
+Count: 3        Size: 247
+Count: 9        Size: 248
+Count: 56        Size: 249
+Count: 2        Size: 252
+Count: 4        Size: 254
+Count: 2        Size: 255
+Count: 2        Size: 257
+Count: 2        Size: 261
+Count: 6        Size: 264
+Count: 2        Size: 265
+Count: 2        Size: 266
+Count: 4        Size: 267
+Count: 2        Size: 268
+Count: 3        Size: 269
+Count: 6        Size: 282
+Count: 9        Size: 284
+Count: 2        Size: 288
+Count: 2        Size: 294
+Count: 3        Size: 298
+Count: 15        Size: 302
+Count: 2        Size: 305
+Count: 1        Size: 306
+Count: 12        Size: 307
+Count: 1        Size: 308
+Count: 2        Size: 309
+Count: 2        Size: 310
+Count: 1        Size: 312
+Count: 24        Size: 315
+Count: 1        Size: 317
+Count: 86        Size: 318
+Count: 1        Size: 320
+Count: 2        Size: 321
+Count: 4        Size: 322
+Count: 85        Size: 326
+Count: 7        Size: 328
+Count: 5        Size: 329
+Count: 10        Size: 330
+Count: 2773        Size: 331
+Count: 10        Size: 332
+Count: 6        Size: 333
+Count: 1        Size: 335
+Count: 88        Size: 338
+Count: 2749        Size: 340
+Count: 326        Size: 342
+Count: 3        Size: 344
+Count: 4        Size: 345
+Count: 4        Size: 346
+Count: 1        Size: 347
+Count: 6        Size: 350
+Count: 86        Size: 362
+Count: 1        Size: 372
+Count: 1        Size: 374
+Count: 2        Size: 383
+Count: 88        Size: 386
+Count: 1        Size: 389
+Count: 87        Size: 390
+Count: 87        Size: 392
+Count: 86        Size: 394
+Count: 2759        Size: 395
+Count: 1        Size: 396
+Count: 85        Size: 398
+Count: 2758        Size: 405
+Count: 1        Size: 412
+Count: 1        Size: 417
+Count: 2        Size: 418
+Count: 1        Size: 428
+Count: 1        Size: 429
+Count: 1        Size: 432
+Count: 1        Size: 433
+Count: 1        Size: 446
+Count: 33        Size: 460
+Count: 164        Size: 475
+Count: 10        Size: 476
+Count: 2        Size: 478
+Count: 1        Size: 479
+Count: 1        Size: 482
+Count: 165        Size: 484
+Count: 10        Size: 485
+Count: 13        Size: 489
+Count: 3        Size: 497
+Count: 2        Size: 502
+Count: 1        Size: 506
+Count: 1        Size: 518
+Count: 158        Size: 527
+Count: 10        Size: 528
+Count: 1        Size: 535
+Count: 162        Size: 539
+Count: 10        Size: 540
+Count: 155        Size: 541
+Count: 10        Size: 542
+Count: 1        Size: 544
+Count: 2        Size: 546
+Count: 1        Size: 548
+Count: 2        Size: 550
+Count: 17        Size: 551
+Count: 1        Size: 552
+Count: 161        Size: 555
+Count: 10        Size: 556
+Count: 1        Size: 568
+Count: 1        Size: 588
+Count: 2        Size: 590
+Count: 1        Size: 592
+Count: 2        Size: 593
+Count: 1        Size: 596
+Count: 2        Size: 598
+Count: 1        Size: 601
+Count: 32        Size: 602
+Count: 2        Size: 607
+Count: 1        Size: 608
+Count: 6        Size: 610
+Count: 2        Size: 611
+Count: 2        Size: 612
+Count: 5        Size: 613
+Count: 2        Size: 614
+Count: 2        Size: 615
+Count: 2        Size: 621
+Count: 2        Size: 624
+Count: 5        Size: 628
+Count: 2        Size: 630
+Count: 2        Size: 636
+Count: 1        Size: 640
+Count: 12        Size: 666
+Count: 1        Size: 678
+Count: 1        Size: 679
+Count: 1        Size: 690
+Count: 1        Size: 694
+Count: 22        Size: 698
+Count: 2        Size: 704
+Count: 1        Size: 730
+Count: 1        Size: 746
+Count: 1        Size: 752
+Count: 1        Size: 760
+Count: 8        Size: 816
+Count: 5        Size: 817
+Count: 1        Size: 926
+Count: 1        Size: 952
+Count: 1        Size: 979
+Count: 40        Size: 1033
+Count: 6        Size: 1034
+Count: 4        Size: 1035
+Count: 1        Size: 1102
+Count: 1        Size: 1162
+Count: 1        Size: 1170
+Count: 1        Size: 1179
+Count: 2        Size: 1212
+Count: 1        Size: 1218
+Count: 1        Size: 1469
+Count: 1034        Size: 1514
+
+
+	Approach : Extract packet lengths, count occurrences of each length, sort them in descending order and print.
+
+2. What to submit
+
+An plain ASCII text file with the answers to the above questions, along with
+the command/script/approach used to find them.
